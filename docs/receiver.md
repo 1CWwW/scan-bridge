@@ -1,6 +1,6 @@
 # 接收页与自托管
 
-默认入口：[扫码桥大文件接收页](https://1CWwW.github.io/scan-bridge/receiver/)。iPhone 推荐 Safari，Android 推荐支持相机与 OPFS 的新版系统浏览器。首次完整加载后，Service Worker 会缓存页面和编解码资源，可在离线状态下重开。文件内容只通过相机接收和本机写盘，程序不上传接收数据，不含统计或第三方脚本。
+默认入口：[扫码桥大文件接收页](https://1CWwW.github.io/scan-bridge/receiver/)。iPhone 推荐 Safari，Android 推荐支持相机与 OPFS 的新版系统浏览器。首次完整加载后，Service Worker 会缓存页面和编解码资源，可在离线状态下重开。接收端从相机或用户选择的共享画面读取动态码，在本机解码和写盘，不上传接收数据。
 
 发送端依旧是离线单文件 HTML。接收端是 `dist/receiver/` 目录，包含网页、两个 Worker、协议和哈希库、WASM 解码器、离线缓存及许可证。相机和浏览器文件系统要求安全上下文，不能承诺手机直接打开 `file://` HTML 即可运行。
 
@@ -26,13 +26,19 @@
 
 电脑发送页“自托管接收地址”中填写新的 HTTPS 网址，更新接收二维码即可。每个来源有独立浏览器存储；更换网址来源、清除网站数据或使用另一个浏览器都不会自动带走当前接收进度。请先在原接收页保存文件。
 
-在电脑本机测试可使用 Python 标准库：
+## 用电脑扫描窗口或标签页
+
+本机已安装 Node.js 时，Windows 可双击仓库的 `source/open-desktop-receiver.cmd`。也可运行 `node source/desktop-server.cjs dist`，用桌面 Chrome 或 Edge 打开终端显示的地址。该服务器仅监听 `127.0.0.1`，在同一浏览器、同一本机地址重新打开可恢复已写盘的块。
+
+在发送端准备文件并播放彩色码。接收页点击“扫描窗口 / 标签页”，在浏览器弹窗中选择发送窗口或标签页并确认共享。放大码图并保留四角，保持发送窗口打开。单个小文件扫完可直接保存，分块文件等当前块写盘后切换下一块。若窗口切换后浏览器降低处理速度，可把发送端和接收页并排放置。浏览器或系统无法提供选中画面时，接收页会保留已完成的块。
+
+在电脑本机也可使用 Python 标准库：
 
 ```sh
-python3 -m http.server 8000 --directory dist
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-本机访问 `http://localhost:8000/receiver/`。手机通过电脑局域网 IP 访问普通 HTTP 通常无法申请相机权限；手机使用应部署有效 HTTPS。
+本机访问 `http://127.0.0.1:8000/receiver/?desktop`。手机使用应部署有效 HTTPS。
 
 仓库的 `Publish receiver` 工作流会在主分支三平台验证通过后部署 GitHub Pages。自行 Fork 时需要启用仓库 Pages、选择 GitHub Actions，并将发送端默认网址改成自己的站点。
 

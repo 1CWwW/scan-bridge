@@ -4,10 +4,24 @@ const $=id=>document.getElementById(id),requests=new Map();
 let store=null,storeBootError=null;
 try{store=new Worker('receiver-store.js');}catch(error){storeBootError=error;}
 let requestId=0,current=null,initialized=false,working=false,decoder=null,decoderReady=false,frameBusy=false,stream=null,timer=null,wake=null,downloadURL=null,directURL=null;
-let videoCallback=null,cameraEpoch=0,cameraPending=false,latestFrame=null,capturedFrame=null,opticalRatio=0,statsTimer=null,scanStarted=0,samples=[];
+let videoCallback=null,captureEpoch=0,capturePending=false,captureSource=null,latestFrame=null,capturedFrame=null,opticalRatio=0,statsTimer=null,scanStarted=0,samples=[];
 let watchdog=null,frameDeadline=null,frameStarted=0,frameSerial=0,lastVideoAdvance=0,lastMetadata=null,captureMode='idle',submitted=0,completed=0,cameraSamples=[];
 let lastReplyAt=0,lastProgressAt=0;
 let lastStorageActivity=performance.now();
+const hasScreenCapture=typeof navigator.mediaDevices?.getDisplayMedia==='function';
+const localDesktop=['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).has('desktop');
+$('screen').hidden=$('screen-help').hidden=!hasScreenCapture&&!localDesktop;
+if(localDesktop){
+  $('receiver-update').hidden=true;
+  $('camera').classList.remove('primary');
+  $('screen').classList.add('primary');
+  if(!hasScreenCapture)$('screen-help').textContent='此浏览器不能扫描窗口，请用本机 Chrome 或 Edge 打开当前地址。';
+}
+function updateCaptureButtons(){
+  const unavailable=!initialized||capturePending||!!stream;
+  $('camera').disabled=unavailable;
+  $('screen').disabled=unavailable||!hasScreenCapture;
+}
 const size=n=>n>=1024**3?(n/1024**3).toFixed(2)+' GiB':(n/1024**2).toFixed(1)+' MiB';
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);if(error)$('scan-hint').textContent=message;}
 function render(state){
@@ -32,7 +46,7 @@ function call(type,extra={}){return new Promise((resolve,reject)=>{if(!store){re
 function storageUnavailable(error){
   initialized=false;for(const r of requests.values())r.reject(error);requests.clear();store?.terminate();store=null;
   busy(false);stopCamera(true);$('retry-storage').hidden=false;
-  $('storage-state').textContent='接收存储未就绪，相机尚未启用。请使用普通浏览模式，关闭其他接收标签页后重新检测。';
+  $('storage-state').textContent='接收存储未就绪，相机尚未启用，窗口扫描也不可用。请使用普通浏览模式，关闭其他接收标签页后重新检测。';
   status('接收存储初始化或运行失败（'+(error.name||'Error')+'）：'+error.message,true);
 }
 function busy(value){working=value;for(const id of ['clear','import','persist'])$(id).disabled=value||!initialized;$('save').disabled=value||!initialized||!current?.ready;}
@@ -84,9 +98,13 @@ function showDiagnostics(){
   if(d.resultAgeMs>3000)$('optical').textContent='最近 '+Math.floor(d.resultAgeMs/1000)+' 秒没有新的解码结果；上次识别成功不代表仍在接收。';
   if(!decoderReady){$('scan-hint').textContent='正在加载解码器，暂不采集画面。';return;}
   if(d.waitingMs>3000){$('scan-hint').textContent='画面已提交，正在等待解码器返回（'+Math.floor(d.waitingMs/1000)+' 秒）。超过 30 秒会停止并提示重扫当前块。';return;}
-  if(!d.frames){$('scan-hint').textContent='尚未收到处理结果；请检查相机预览，或切换“兼容采集”后暂停并重新开启相机。';return;}
-  if(d.stalledMs>15000&&d.decodedRatio>=.25){$('scan-hint').textContent='画面可以识别，但最近 '+Math.floor(d.stalledMs/1000)+' 秒未看到新增恢复进度。检查电脑动画是否继续变化、云桌面画面是否冻结；关闭定时切块并保持同一块。识别到重复数据也会显示有码帧。';return;}
-  $('scan-hint').textContent=d.frames&&d.decodedRatio<.25?'有效画面较少：把电脑彩色码全屏，保持四角完整、对焦清晰，调整距离；先用 5 FPS 确认稳定识别。':d.decodeMs>150?'手机解码耗时较高。保持页面前台，先用 5 FPS；提高电脑发送帧率未必会更快。':'画面已能识别，可试电脑 10 FPS；若有码帧比例明显下降，退回 5 FPS。保持当前块，收齐后再切换。';
+  if(!d.frames){$('scan-hint').textContent='尚未收到处理结果。请确认预览持续更新，或切换到“兼容采集”。';return;}
+  if(d.stalledMs>15000&&d.decodedRatio>=.25){$('scan-hint').textContent='画面可以识别，但最近 '+Math.floor(d.stalledMs/1000)+' 秒未看到新增恢复进度。检查发送动画是否继续变化；关闭定时切块并保持同一块。识别到重复数据也会显示有码帧。';return;}
+  if(d.decodedRatio<.25){
+    $('scan-hint').textContent=captureSource==='screen'?'有效画面较少：确认选中了发送窗口，放大彩色码并保留四角，从 5 FPS 试起。':'有效画面较少：把电脑彩色码全屏，保持四角完整、对焦清晰，调整距离；先用 5 FPS 确认稳定识别。';
+  }else{
+    $('scan-hint').textContent=d.decodeMs>150?'解码耗时较高。保持接收页可见，先用 5 FPS；提高发送帧率未必会更快。':'画面已能识别，可试 10 FPS；若有码帧比例明显下降，退回 5 FPS。保持当前块，收齐后再切换。';
+  }
 }
 function loadDecoder(){
   discardDecoder();
@@ -122,7 +140,7 @@ function armFrameDeadline(){
   clearTimeout(frameDeadline);frameStarted=performance.now();
   frameDeadline=setTimeout(()=>{
     if(!stream||!frameBusy)return;
-    stopCamera(true);status('解码器超过 30 秒没有返回，已停止扫描。已写盘的数据块保留；当前未完成块需要重扫。请重新开启相机，先用小文件检查。',true);
+    stopCamera(true);status('解码器超过 30 秒没有返回，已停止扫描。已写盘的数据块保留；当前未完成块需要重扫。请重新开始扫描，先用小文件检查。',true);
   },30000);
 }
 const canvas=document.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
@@ -152,53 +170,81 @@ function watchVideo(epoch){
     // Some cameras expose a frame callback / counter that stops advancing.
     // Use independent sampling here, with the same one-frame backpressure.
     const poll=()=>{
-      if(epoch!==cameraEpoch||!stream||captureMode!=='compat')return;
+      if(epoch!==captureEpoch||!stream||captureMode!=='compat')return;
       latestFrame=++frameSerial;cameraSamples.push(performance.now());capture();timer=setTimeout(poll,67);
     };poll();
   };
   if($('capture-mode').value!=='compat'&&typeof video.requestVideoFrameCallback==='function'){
     captureMode='video';
     const onFrame=(now,metadata)=>{
-      if(epoch!==cameraEpoch||!stream||captureMode!=='video')return;
+      if(epoch!==captureEpoch||!stream||captureMode!=='video')return;
       videoCallback=null;
       const key=metadata.presentedFrames>0?'frame:'+metadata.presentedFrames:metadata.mediaTime>0?'time:'+metadata.mediaTime:null;
       if(key===null||key!==lastMetadata){lastMetadata=key;lastVideoAdvance=performance.now();latestFrame=++frameSerial;cameraSamples.push(lastVideoAdvance);capture();}
-      if(epoch===cameraEpoch&&stream)videoCallback=video.requestVideoFrameCallback(onFrame);
+      if(epoch===captureEpoch&&stream)videoCallback=video.requestVideoFrameCallback(onFrame);
     };
     videoCallback=video.requestVideoFrameCallback(onFrame);
-    watchdog=setInterval(()=>{if(epoch===cameraEpoch&&stream&&performance.now()-lastVideoAdvance>1200){compatibility();$('scan-hint').textContent='相机帧回调未持续更新，已自动切换兼容采集；当前块解码进度保留。';}},250);
+    watchdog=setInterval(()=>{if(epoch===captureEpoch&&stream&&performance.now()-lastVideoAdvance>1200){compatibility();$('scan-hint').textContent='视频帧回调未持续更新，已自动切换兼容采集；当前块解码进度保留。';}},250);
   }else compatibility();
 }
-async function startCamera(){
-  if(!initialized||stream||cameraPending)return;
-  const epoch=++cameraEpoch;cameraPending=true;
+async function startCapture(source){
+  if(!initialized||stream||capturePending)return;
+  const epoch=++captureEpoch;
+  const isWindow=source==='screen';
+  capturePending=true;captureSource=source;updateCaptureButtons();
   try{
-    if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error('相机需要 HTTPS 接收网址或本机 localhost。请在系统浏览器打开接收页。');
-    $('camera').disabled=true;
-    const candidate=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}});
-    if(epoch!==cameraEpoch||document.hidden){candidate.getTracks().forEach(track=>track.stop());if(epoch===cameraEpoch)stopCamera();return;}
+    const media=navigator.mediaDevices;
+    if(!isSecureContext||(!isWindow&&!media?.getUserMedia))throw new Error('采集需要 HTTPS 接收网址或本机 localhost。请在系统浏览器打开接收页。');
+    if(isWindow&&!hasScreenCapture)throw new Error('当前浏览器不支持窗口扫描，请用电脑 Chrome 或 Edge 打开。');
+    const candidate=await (isWindow
+      ?media.getDisplayMedia({audio:false,video:{displaySurface:'window',frameRate:{ideal:15}},selfBrowserSurface:'exclude'})
+      :media.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30,max:30}}}));
+    if(epoch!==captureEpoch||(!isWindow&&document.hidden)){
+      candidate.getTracks().forEach(track=>track.stop());
+      if(epoch===captureEpoch)stopCamera();
+      return;
+    }
     stream=candidate;
+    if(isWindow){
+      const track=candidate.getVideoTracks()[0];
+      if(!track||track.readyState==='ended')throw new Error('共享画面已结束，请重新选择发送窗口。');
+      track.addEventListener('ended',()=>{
+        if(epoch!==captureEpoch||stream!==candidate)return;
+        stopCamera();
+        status('已停止共享画面。重新选择同一发送窗口可继续当前块。');
+      },{once:true});
+      $('scan-hint').textContent='放大选中窗口的彩色码，保留四角。若切换窗口时扫描变慢，可并排放置接收页和发送窗口。';
+    }
     const video=$('video');video.hidden=false;video.srcObject=stream;await video.play();
-    if(epoch!==cameraEpoch||!stream)return;
+    if(epoch!==captureEpoch||!stream)return;
     scanStarted=lastProgressAt=performance.now();lastReplyAt=0;samples=[];cameraSamples=[];latestFrame=capturedFrame=null;
-    $('pause').disabled=false;if(!decoder)loadDecoder();else if(frameBusy)armFrameDeadline();watchVideo(epoch);statsTimer=setInterval(showDiagnostics,1000);status('正在扫描。数据块会自动保存到本机。');
-    try{const lock=await navigator.wakeLock?.request('screen');if(epoch===cameraEpoch)wake=lock;else await lock?.release();}catch{}
-  }catch(error){if(epoch===cameraEpoch){stopCamera();status(error.message,true);}}
-  finally{if(epoch===cameraEpoch)cameraPending=false;}
+    $('pause').disabled=false;if(!decoder)loadDecoder();else if(frameBusy)armFrameDeadline();watchVideo(epoch);statsTimer=setInterval(showDiagnostics,1000);
+    status(isWindow?'正在扫描选中的画面。数据块会自动保存到本机。':'正在扫描。数据块会自动保存到本机。');
+    try{const lock=await navigator.wakeLock?.request('screen');if(epoch===captureEpoch)wake=lock;else await lock?.release();}catch{}
+  }catch(error){
+    if(epoch!==captureEpoch)return;
+    stopCamera();
+    if(isWindow&&error.name==='NotAllowedError')status('未取得窗口共享权限。请选择发送窗口并点击共享，再试一次。',true);
+    else if(isWindow&&error.name==='NotReadableError')status('浏览器无法读取选中的画面，请检查系统的屏幕录制权限和窗口状态。',true);
+    else status(error.message,true);
+  }finally{
+    if(epoch===captureEpoch){capturePending=false;updateCaptureButtons();}
+  }
 }
 function stopCamera(discard=false){
-  cameraEpoch++;cameraPending=false;
+  captureEpoch++;capturePending=false;captureSource=null;
   stopWatching();captureMode='idle';clearTimeout(frameDeadline);frameDeadline=null;
   clearInterval(statsTimer);statsTimer=null;
   latestFrame=capturedFrame=null;
   if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;
   if(discard)discardDecoder();
-  $('video').srcObject=null;$('video').hidden=true;$('camera').disabled=!initialized;$('pause').disabled=true;
+  $('video').srcObject=null;$('video').hidden=true;updateCaptureButtons();$('pause').disabled=true;
   if(wake)wake.release().catch(()=>{});wake=null;
 }
-$('camera').onclick=startCamera;
-$('pause').onclick=()=>{stopCamera();status('扫描已暂停，当前块解码进度保留。保持电脑发送同一块，再开启相机即可继续；刷新页面只恢复已写盘的完整块。');};
-$('capture-mode').onchange=()=>{if(stream){watchVideo(cameraEpoch);status('采集方式已切换，当前块解码进度保留。');}};
+$('camera').onclick=()=>startCapture('camera');
+$('screen').onclick=()=>startCapture('screen');
+$('pause').onclick=()=>{stopCamera();status('扫描已暂停，当前块解码进度保留。保持发送同一块，再开始扫描即可继续。刷新页面只恢复已写盘的完整块。');};
+$('capture-mode').onchange=()=>{if(stream){watchVideo(captureEpoch);status('采集方式已切换，当前块解码进度保留。');}};
 $('save').onclick=async()=>{
   busy(true);
   try{
@@ -218,18 +264,18 @@ $('clear').onclick=async()=>{
   catch(error){status(error.message,true);}finally{busy(false);}
 };
 $('persist').onclick=async()=>{try{const granted=await navigator.storage.persist();status(granted?'浏览器已允许持久保留接收存储。清除网站数据仍会删除进度。':'浏览器未允许持久保留。当前进度已写盘，但系统清理存储时可能删除。');}catch(error){status(error.message,true);}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(stream||cameraPending)){stopCamera();status('页面进入后台，已暂停扫描。返回后开启相机，保持电脑发送同一块可继续；页面被系统重载时需重扫未完成块。');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&captureSource==='camera'){stopCamera();status('页面进入后台，已暂停扫描。返回后开启相机，保持电脑发送同一块可继续；页面被系统重载时需重扫未完成块。');}});
 window.addEventListener('pagehide',()=>stopCamera(true));
 (async()=>{
   let deadline;
   try{
     lastStorageActivity=performance.now();
     const timeout=new Promise((resolve,reject)=>{deadline=setInterval(()=>{if(performance.now()-lastStorageActivity>20000)reject(new Error('接收存储连续 20 秒未响应。请使用普通浏览模式，并关闭其他接收标签页后重试。'));},1000);});
-    render(await Promise.race([call('init'),timeout]));initialized=true;busy(false);$('camera').disabled=false;$('storage-state').textContent='接收存储已就绪，可以开启相机。';
+    render(await Promise.race([call('init'),timeout]));initialized=true;busy(false);updateCaptureButtons();$('storage-state').textContent='接收存储已就绪，可以开始扫描。';
     status(current.ready?'已恢复完整文件，可保存。':current.session?'已恢复接收进度，请补扫缺失块。':'接收存储已就绪。');await storageInfo();
   }catch(error){storageUnavailable(error);$('session').textContent='接收存储未就绪，请查看相机按钮下方的错误原因。';}
   finally{clearInterval(deadline);}
-  if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  if(!localDesktop&&'serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
     try{
       const scope=new URL('./',location.href),registration=await navigator.serviceWorker.getRegistration(scope.href);
       const active=registration?.active&&new URL(registration.active.scriptURL);
