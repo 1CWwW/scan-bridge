@@ -22,7 +22,7 @@
 
 ## 自托管
 
-将发行包 `scan-bridge-v1.5.3-receiver.zip` 解压后的 `receiver/`、`update-receiver.html` 和 `receiver-version.json` 一起部署到静态 HTTPS 服务器，保持相对路径，并为 `.wasm` 提供 `application/wasm`。不需要数据库、上传接口、账户或跨源隔离响应头。首次加载的所有资源均来自同一站点。
+将发行包 `scan-bridge-v1.6.0-receiver.zip` 解压后的 `receiver/`、`update-receiver.html` 和 `receiver-version.json` 一起部署到静态 HTTPS 服务器，保持相对路径，并为 `.wasm` 提供 `application/wasm`。不需要数据库、上传接口、账户或跨源隔离响应头。首次加载的所有资源均来自同一站点。
 
 电脑发送页“自托管接收地址”中填写新的 HTTPS 网址，更新接收二维码即可。每个来源有独立浏览器存储；更换网址来源、清除网站数据或使用另一个浏览器都不会自动带走当前接收进度。请先在原接收页保存文件。
 
@@ -41,6 +41,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 本机访问 `http://127.0.0.1:8000/receiver/?desktop`。手机使用应部署有效 HTTPS。
 
 仓库的 `Publish receiver` 工作流会在主分支三平台验证通过后部署 GitHub Pages。自行 Fork 时需要启用仓库 Pages、选择 GitHub Actions，并将发送端默认网址改成自己的站点。
+
+### 接收文本二维码
+
+发送页选“直接文本二维码”，粘贴原文并生成二维码。接收页先切换到“文本 · 黑白二维码”，再扫描窗口或打开相机。单张普通文本码识别后立刻显示，可复制或保存为 UTF-8 TXT。接收进度和结果只留在当前页面内存，刷新前请先复制或保存。
+
+长文本在发送端勾选“长文本由扫码桥自动拼接”。每出现一张二维码，等接收页显示已识别后再翻页。接收页按编号拼接，扫重了不会重复，扫齐并通过 SHA-256 校验后才展示完整文本。旧版未编号的多张二维码，每次只能当作一个独立片段读取。
 
 ## 存储与恢复
 

@@ -1,8 +1,8 @@
 # 扫码桥 · Scan Bridge
 
-把电脑上的文字和文件，通过屏幕传到手机。可以粘贴普通文本直接扫码复制，也可以拖入 Word、Excel、PPT、PDF、图片、压缩包或整个文件夹。适合办公、学习和开发等需要取出文本或文件的场景。
+把文字和文件通过屏幕传到手机或另一台电脑，也可用本机浏览器扫描远程会话窗口。可以粘贴普通文本直接扫码复制，也可以拖入 Word、Excel、PPT、PDF、图片、压缩包或整个文件夹。
 
-An offline, single-file browser tool for transferring text and arbitrary files from a desktop screen to a phone. Paste text for plain QR codes, or drop documents, images and folders for CIMBAR optical transfer.
+An offline browser tool for sending text and files from a desktop screen. Receive with a phone camera or scan a shared window using a desktop browser.
 
 ![文本扫码界面](docs/images/direct-text.png)
 
@@ -14,11 +14,13 @@ An offline, single-file browser tool for transferring text and arbitrary files f
 
 电脑发送端的依赖全部嵌入 HTML，运行时没有 HTTP/HTTPS 请求。手机接收网页首次加载需要联网，资源缓存完整后可离线重开；Android 还可选用上游接收应用，但旧应用仍逐卷保存。内容通过屏幕与相机传递，电脑不需要与手机处于同一网络。
 
+**本机接收**可下载 [Windows 本机接收包](https://github.com/1CWwW/scan-bridge/releases/latest/download/scan-bridge-desktop.zip)，解压后双击 `open-desktop-receiver.cmd`，在 Chrome 或 Edge 中选择「扫描窗口 / 标签页」。同一个接收页支持文本二维码和彩色文件码。启动器需要 Node.js，包内也有 Python 启动说明。[本机接收与自托管说明](docs/receiver.md#用电脑扫描窗口或标签页)
+
 ## 固定使用 1.5.2 扫描
 
 直接在原来的手机浏览器普通模式打开 [固定 1.5.2 接收页](https://1cwww.github.io/scan-bridge/receiver-v1.5.2/)。电脑发送方式无需改变；也可在发送页“自托管接收地址”中填入该网址，再更新接收二维码。先关闭其他扫码接收标签页，同一浏览器、同一来源已写盘的完整块可以继续恢复，未完成块需重扫。
 
-固定页的采集、解码器及存储代码来自 v1.5.2（`59d30bf`），使用独立程序缓存，保持 1.5.2，不自动切换到默认版本。仅添加固定版本提示并隔离程序缓存命名。默认 1.5.3 原本已沿用 1.5.2 扫描逻辑；选择固定页不会增加光学带宽。无痕模式的存储或相机限制仍由浏览器决定。
+固定页的采集、解码器及存储代码来自 v1.5.2（`59d30bf`），使用独立程序缓存，保持 1.5.2，不自动切换到默认版本。仅添加固定版本提示并隔离程序缓存命名。选择固定页不会增加光学带宽。无痕模式的存储或相机限制仍由浏览器决定。
 
 ## 更新接收页与灰色相机按钮（v1.5.3）
 
@@ -58,7 +60,7 @@ An offline, single-file browser tool for transferring text and arbitrary files f
 
 ## 快速使用
 
-**传文字**：粘贴文字 → “生成文本二维码” → 手机扫码复制。每张可选 600 / 1200 / 2200 个 UTF-8 字节，超出容量会分成多张，按顺序复制拼接。二维码只含原文片段。长文本需要自动恢复时使用文件模式。
+**传文字**：粘贴文字并点击“生成文本二维码”。手机可直接扫单张普通文本码，也可在扫码桥接收页选择“文本 · 黑白二维码”，扫到后复制或保存为 TXT。需要接收多张时，发送端勾选“长文本由扫码桥自动拼接”，每扫到一张再翻页，扫齐后会自动拼接并校验。
 
 **传文件**：切换文件模式 → 拖入或选择文件 → “准备发送” → 手机扫描小二维码打开接收页并允许相机 → 电脑“开始传输” → 手机对准完整彩色动画 → 接收完成后保存原文件或解压 ZIP。
 

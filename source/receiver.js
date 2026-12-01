@@ -8,6 +8,9 @@ let videoCallback=null,captureEpoch=0,capturePending=false,captureSource=null,la
 let watchdog=null,frameDeadline=null,frameStarted=0,frameSerial=0,lastVideoAdvance=0,lastMetadata=null,captureMode='idle',submitted=0,completed=0,cameraSamples=[];
 let lastReplyAt=0,lastProgressAt=0;
 let lastStorageActivity=performance.now();
+let textTransfer=null,textResult='';
+const textEncoder=new TextEncoder();
+const isTextMode=()=>$('receive-mode').value==='text';
 const hasScreenCapture=typeof navigator.mediaDevices?.getDisplayMedia==='function';
 const localDesktop=['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(location.search).has('desktop');
 $('screen').hidden=$('screen-help').hidden=!hasScreenCapture&&!localDesktop;
@@ -18,12 +21,78 @@ if(localDesktop){
   if(!hasScreenCapture)$('screen-help').textContent='此浏览器不能扫描窗口，请用本机 Chrome 或 Edge 打开当前地址。';
 }
 function updateCaptureButtons(){
-  const unavailable=!initialized||capturePending||!!stream;
+  const unavailable=(!initialized&&!isTextMode())||capturePending||!!stream;
   $('camera').disabled=unavailable;
   $('screen').disabled=unavailable||!hasScreenCapture;
 }
 const size=n=>n>=1024**3?(n/1024**3).toFixed(2)+' GiB':(n/1024**2).toFixed(1)+' MiB';
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);if(error)$('scan-hint').textContent=message;}
+function textStatus(message,error=false){
+  $('text-status').textContent=message;
+  $('text-status').classList.toggle('error',error);
+}
+function scanStatus(message,error=false){
+  if(isTextMode())textStatus(message,error);
+  else status(message,error);
+}
+function renderText(){
+  const output=$('text-output');
+  output.value=textResult;
+  output.hidden=!textResult;
+  $('copy-output').disabled=$('save-output').disabled=!textResult;
+  $('clear-output').disabled=!textResult&&!textTransfer;
+}
+function acceptText(text){
+  if(!text)return;
+  const part=TextQr.read(text);
+  if(!part){
+    if(textTransfer){textStatus('正在等待同组的编号二维码。要扫描另一段，请先清空文本。');return;}
+    textResult=text;
+  }else{
+    if(!textTransfer){
+      textResult='';
+      textTransfer={hash:part.hash,total:part.total,parts:new Map(),bytes:0};
+      renderText();
+    }
+    const transfer=textTransfer;
+    if(part.hash!==transfer.hash||part.total!==transfer.total){
+      textStatus('识别到另一组文本。要接收它，请先清空当前文本。',true);
+      return;
+    }
+    if(transfer.parts.has(part.index)){
+      if(transfer.parts.get(part.index)!==part.text)textStatus('同一张编号的内容不一致。请清空后，从同一组二维码重新扫描。',true);
+      return;
+    }
+    transfer.bytes+=textEncoder.encode(part.text).length;
+    if(transfer.bytes>TextQr.maxBytes){
+      stopCamera(true);
+      textStatus('文本超过接收上限。请清空后改用文件传输。',true);
+      return;
+    }
+    transfer.parts.set(part.index,part.text);
+    if(transfer.parts.size<transfer.total){
+      textStatus('已接收 '+transfer.parts.size+' / '+transfer.total+' 张，刚识别第 '+part.index+' 张。请切换到未扫的二维码。');
+      return;
+    }
+    const joined=Array.from({length:transfer.total},(_,index)=>transfer.parts.get(index+1)).join('');
+    if(sha256(textEncoder.encode(joined))!==transfer.hash){
+      stopCamera(true);
+      textStatus('整段文本校验失败。请清空后，从同一组二维码重新扫描。',true);
+      return;
+    }
+    textResult=joined;
+    textTransfer=null;
+  }
+  stopCamera(true);
+  renderText();
+  textStatus('已接收 '+textEncoder.encode(textResult).length+' 字节，可复制文本或保存为 TXT。');
+}
+function updateReceiveMode(){
+  const text=isTextMode();
+  for(const id of ['file-storage','file-capture-detail','file-result','file-help'])$(id).hidden=text;
+  $('text-result').hidden=!text;
+  updateCaptureButtons();
+}
 function render(state){
   current=state;
   const h=state.session;
@@ -45,11 +114,11 @@ if(store)store.onerror=error=>storageUnavailable(new Error(error.message||'接�
 function call(type,extra={}){return new Promise((resolve,reject)=>{if(!store){reject(storeBootError||new Error('无法创建接收存储后台。'));return;}const id=++requestId;requests.set(id,{resolve,reject});store.postMessage({id,type,...extra});});}
 function storageUnavailable(error){
   initialized=false;for(const r of requests.values())r.reject(error);requests.clear();store?.terminate();store=null;
-  busy(false);stopCamera(true);$('retry-storage').hidden=false;
+  busy(false);if(!isTextMode())stopCamera(true);$('retry-storage').hidden=false;
   $('storage-state').textContent='接收存储未就绪，相机尚未启用，窗口扫描也不可用。请使用普通浏览模式，关闭其他接收标签页后重新检测。';
   status('接收存储初始化或运行失败（'+(error.name||'Error')+'）：'+error.message,true);
 }
-function busy(value){working=value;for(const id of ['clear','import','persist'])$(id).disabled=value||!initialized;$('save').disabled=value||!initialized||!current?.ready;}
+function busy(value){working=value;$('receive-mode').disabled=value;for(const id of ['clear','import','persist'])$(id).disabled=value||!initialized;$('save').disabled=value||!initialized||!current?.ready;}
 async function storageInfo(){
   try{const e=await navigator.storage.estimate();$('storage').textContent='浏览器存储：已用 '+size(e.usage||0)+'，配额约 '+size(e.quota||0)+'。实际写入还受设备剩余空间限制。';}catch{}
 }
@@ -108,17 +177,25 @@ function showDiagnostics(){
 }
 function loadDecoder(){
   discardDecoder();
-  opticalRatio=0;lastReplyAt=0;lastProgressAt=performance.now();updateOptical(null);
-  const worker=decoder=new Worker('decoder-worker.js');
-  const deadline=setTimeout(()=>{if(worker===decoder&&!decoderReady){status('解码器加载超时，请检查接收页资源是否完整。',true);stopCamera(true);}},20000);
-  worker.onerror=error=>{clearTimeout(deadline);if(worker===decoder){status(error.message||'解码器运行失败。',true);stopCamera(true);}};
+  const textMode=isTextMode();
+  opticalRatio=0;lastReplyAt=0;lastProgressAt=performance.now();
+  if(!textMode)updateOptical(null);
+  const worker=decoder=new Worker(textMode?'text-decoder-worker.js':'decoder-worker.js');
+  const deadline=setTimeout(()=>{if(worker===decoder&&!decoderReady){scanStatus('解码器加载超时，请检查接收页资源是否完整。',true);stopCamera(true);}},20000);
+  worker.onerror=error=>{clearTimeout(deadline);if(worker===decoder){scanStatus(error.message||'解码器运行失败。',true);stopCamera(true);}};
   worker.onmessage=async event=>{
     if(worker!==decoder)return;
     const data=event.data;
     if(data.ready){clearTimeout(deadline);decoderReady=true;capture();return;}
-    if(data.error){clearTimeout(deadline);status(data.error,true);stopCamera(true);return;}
+    if(data.error){clearTimeout(deadline);scanStatus(data.error,true);stopCamera(true);return;}
     if(data.frame){
       clearTimeout(frameDeadline);frameDeadline=null;completed++;lastReplyAt=performance.now();
+      if(textMode){
+        frameBusy=false;
+        if(data.text)acceptText(data.text);
+        capture();
+        return;
+      }
       samples.push({time:performance.now(),decoded:!!data.decoded,ms:Number.isFinite(data.elapsedMs)?data.elapsedMs:0});
       const advanced=updateOptical(data.progress);
       $('optical').textContent=data.decoded?(advanced?'当前块已收到新增恢复数据。':'本次画面识别到编码数据，但块进度尚未增加，可能是重复数据。'):'本次画面未提取到编码数据，请保持四角完整并检查清晰度。';
@@ -140,12 +217,14 @@ function armFrameDeadline(){
   clearTimeout(frameDeadline);frameStarted=performance.now();
   frameDeadline=setTimeout(()=>{
     if(!stream||!frameBusy)return;
-    stopCamera(true);status('解码器超过 30 秒没有返回，已停止扫描。已写盘的数据块保留；当前未完成块需要重扫。请重新开始扫描，先用小文件检查。',true);
+    stopCamera(true);
+    scanStatus(isTextMode()?'文本解码超时，请重新开启扫描。':'解码器超过 30 秒没有返回，已停止扫描。已写盘的数据块保留；当前未完成块需要重扫。请重新开始扫描，先用小文件检查。',true);
   },30000);
 }
 const canvas=document.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
 function capture(){
   if(!stream||!decoderReady||frameBusy||working||latestFrame===null||latestFrame===capturedFrame)return;
+  if(isTextMode()&&performance.now()-frameStarted<160)return;
   const video=$('video');
   if(decoderReady&&!frameBusy&&!working&&video.readyState>=2){
     try{
@@ -155,7 +234,7 @@ function capture(){
       context.drawImage(video,0,0,canvas.width,canvas.height);
       const image=context.getImageData(0,0,canvas.width,canvas.height);frameBusy=true;capturedFrame=latestFrame;submitted++;armFrameDeadline();
       decoder.postMessage({pixels:image.data,width:image.width,height:image.height},[image.data.buffer]);
-    }catch(error){status(error.message,true);stopCamera(true);return;}
+    }catch(error){scanStatus(error.message,true);stopCamera(true);return;}
   }
 }
 function stopWatching(){
@@ -188,7 +267,7 @@ function watchVideo(epoch){
   }else compatibility();
 }
 async function startCapture(source){
-  if(!initialized||stream||capturePending)return;
+  if((!initialized&&!isTextMode())||stream||capturePending||working)return;
   const epoch=++captureEpoch;
   const isWindow=source==='screen';
   capturePending=true;captureSource=source;updateCaptureButtons();
@@ -211,22 +290,26 @@ async function startCapture(source){
       track.addEventListener('ended',()=>{
         if(epoch!==captureEpoch||stream!==candidate)return;
         stopCamera();
-        status('已停止共享画面。重新选择同一发送窗口可继续当前块。');
+        scanStatus(isTextMode()?'已停止共享画面。继续扫描同一组二维码可保留已识别的张数。':'已停止共享画面。重新选择同一发送窗口可继续当前块。');
       },{once:true});
       $('scan-hint').textContent='放大选中窗口的彩色码，保留四角。若切换窗口时扫描变慢，可并排放置接收页和发送窗口。';
     }
     const video=$('video');video.hidden=false;video.srcObject=stream;await video.play();
     if(epoch!==captureEpoch||!stream)return;
     scanStarted=lastProgressAt=performance.now();lastReplyAt=0;samples=[];cameraSamples=[];latestFrame=capturedFrame=null;
-    $('pause').disabled=false;if(!decoder)loadDecoder();else if(frameBusy)armFrameDeadline();watchVideo(epoch);statsTimer=setInterval(showDiagnostics,1000);
-    status(isWindow?'正在扫描选中的画面。数据块会自动保存到本机。':'正在扫描。数据块会自动保存到本机。');
+    $('pause').disabled=false;if(!decoder)loadDecoder();else if(frameBusy)armFrameDeadline();watchVideo(epoch);
+    if(isTextMode())textStatus('正在扫描文本二维码。请在预览中保留二维码边缘的白边。');
+    else{
+      statsTimer=setInterval(showDiagnostics,1000);
+      status(isWindow?'正在扫描选中的画面。数据块会自动保存到本机。':'正在扫描。数据块会自动保存到本机。');
+    }
     try{const lock=await navigator.wakeLock?.request('screen');if(epoch===captureEpoch)wake=lock;else await lock?.release();}catch{}
   }catch(error){
     if(epoch!==captureEpoch)return;
     stopCamera();
-    if(isWindow&&error.name==='NotAllowedError')status('未取得窗口共享权限。请选择发送窗口并点击共享，再试一次。',true);
-    else if(isWindow&&error.name==='NotReadableError')status('浏览器无法读取选中的画面，请检查系统的屏幕录制权限和窗口状态。',true);
-    else status(error.message,true);
+    if(isWindow&&error.name==='NotAllowedError')scanStatus('未取得窗口共享权限。请选择发送窗口并点击共享，再试一次。',true);
+    else if(isWindow&&error.name==='NotReadableError')scanStatus('浏览器无法读取选中的画面，请检查系统的屏幕录制权限和窗口状态。',true);
+    else scanStatus(error.message,true);
   }finally{
     if(epoch===captureEpoch){capturePending=false;updateCaptureButtons();}
   }
@@ -243,8 +326,30 @@ function stopCamera(discard=false){
 }
 $('camera').onclick=()=>startCapture('camera');
 $('screen').onclick=()=>startCapture('screen');
-$('pause').onclick=()=>{stopCamera();status('扫描已暂停，当前块解码进度保留。保持发送同一块，再开始扫描即可继续。刷新页面只恢复已写盘的完整块。');};
-$('capture-mode').onchange=()=>{if(stream){watchVideo(captureEpoch);status('采集方式已切换，当前块解码进度保留。');}};
+$('pause').onclick=()=>{stopCamera();scanStatus(isTextMode()?'扫描已暂停，已识别的文本二维码会保留。':'扫描已暂停，当前块解码进度保留。保持发送同一块，再开始扫描即可继续。刷新页面只恢复已写盘的完整块。');};
+$('capture-mode').onchange=()=>{if(stream){watchVideo(captureEpoch);scanStatus(isTextMode()?'采集方式已切换，继续扫描文本二维码。':'采集方式已切换，当前块解码进度保留。');}};
+$('receive-mode').onchange=()=>{stopCamera(true);updateReceiveMode();};
+$('copy-output').onclick=async()=>{
+  const text=textResult;
+  try{
+    await navigator.clipboard.writeText(text);
+    if(text===textResult)textStatus('已复制到剪贴板。');
+  }catch{
+    if(text!==textResult)return;
+    $('text-output').focus();$('text-output').select();
+    textStatus('已选中文本，请使用系统的复制快捷键。');
+  }
+};
+$('save-output').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([textResult],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download='scan-text.txt';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
+$('clear-output').onclick=()=>{
+  stopCamera(true);textTransfer=null;textResult='';
+  renderText();textStatus('已清空。可以扫描新的文本二维码。');
+};
 $('save').onclick=async()=>{
   busy(true);
   try{
@@ -264,8 +369,9 @@ $('clear').onclick=async()=>{
   catch(error){status(error.message,true);}finally{busy(false);}
 };
 $('persist').onclick=async()=>{try{const granted=await navigator.storage.persist();status(granted?'浏览器已允许持久保留接收存储。清除网站数据仍会删除进度。':'浏览器未允许持久保留。当前进度已写盘，但系统清理存储时可能删除。');}catch(error){status(error.message,true);}};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&captureSource==='camera'){stopCamera();status('页面进入后台，已暂停扫描。返回后开启相机，保持电脑发送同一块可继续；页面被系统重载时需重扫未完成块。');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&captureSource==='camera'){stopCamera();scanStatus(isTextMode()?'页面进入后台，已暂停扫描。返回后可继续扫描同一组二维码。':'页面进入后台，已暂停扫描。返回后开启相机，保持电脑发送同一块可继续；页面被系统重载时需重扫未完成块。');}});
 window.addEventListener('pagehide',()=>stopCamera(true));
+updateReceiveMode();
 (async()=>{
   let deadline;
   try{

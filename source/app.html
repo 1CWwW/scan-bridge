@@ -6,7 +6,7 @@
 </style>
 <style>[hidden]{display:none!important}#stats{overflow-wrap:anywhere}#screen{height:clamp(380px,calc(100vh - 320px),660px);min-height:380px}#screen:fullscreen{height:100vh}#plainbox{height:100%;width:100%;display:grid;place-items:center;padding:16px}#plainqr{display:block;max-width:100%;max-height:100%}.plain-mode #text{min-height:350px}.plain-mode details summary{font-weight:650}#plain-snippet{overflow-wrap:anywhere;margin-top:12px}@media(max-width:1040px){#screen{height:650px}}@media(max-width:600px){#screen{height:92vw}}</style></head>
 <body>
-<header><div><h1>扫码桥</h1><p class="muted">粘贴文本直接扫码复制，或拖入文档、图片与文件夹</p></div><span class="tag">v1.5.3 · Windows / macOS / Linux</span></header>
+<header><div><h1>扫码桥</h1><p class="muted">粘贴文本直接扫码复制，或拖入文档、图片与文件夹</p></div><span class="tag">v__VERSION__ · Windows / macOS / Linux</span></header>
 <main><section class="card"><h2>01　选择文本或文件</h2>
 <div class="row"><label>传递方式 <select id="mode"><option value="plain" selected>直接文本二维码 · 扫码复制</option><option value="files">文件传输 · 彩色动画</option></select></label></div>
 <div id="file-controls" hidden>
@@ -19,7 +19,7 @@
 <p class="small muted">支持超过 2 GB 的文件。大文件由接收页自动收集 8 MiB 数据块，最终保存一个完整文件；大文件夹自动使用 TAR。扫码传几 GB 通常耗时很长。</p><div id="files"><p class="muted">尚未选择文件</p></div>
 </div>
 <details id="text-section" open><summary id="text-label">粘贴文本</summary><textarea id="text" placeholder="在这里粘贴文字、会议记录、网址、代码或其他文本……"></textarea><p id="text-hint" class="small muted">二维码里直接包含输入框原文，手机扫码后复制即可。</p></details>
-<div id="plain-options" class="row"><label>每张容量 <select id="plain-limit"><option value="600">600 字节 · 更易扫描</option><option value="1200" selected>1200 字节 · 推荐</option><option value="2200">2200 字节 · 减少张数</option></select></label></div>
+<div id="plain-options" class="row"><label>每张容量 <select id="plain-limit"><option value="600">600 字节 · 更易扫描</option><option value="1200" selected>1200 字节 · 推荐</option><option value="2200">2200 字节 · 减少张数</option></select></label><label><input id="plain-numbered" type="checkbox"> 长文本由扫码桥自动拼接</label></div>
 <div id="stats">准备好文件后点击“准备发送”。</div><progress id="progress" max="100" value="0" hidden></progress>
 <div class="row"><button class="primary" id="prepare">生成文本二维码</button><button id="download" hidden disabled>保存 ZIP</button><button id="clear-text">清空文本</button></div>
 <button id="cancel-prepare" hidden>取消准备</button>
@@ -29,7 +29,7 @@
 <div id="screen"><iframe id="engine" hidden title="CIMBAR 彩色动画发送区域"></iframe><div id="plainbox"><canvas id="plainqr" hidden></canvas><span id="plain-empty" class="muted">粘贴文本后生成二维码</span></div></div>
 <div class="row"><button class="primary" id="start" hidden disabled>开始传输</button><button id="stop" hidden disabled>停止</button><button id="previous" disabled>上一张</button><span id="plain-page">待生成</span><button id="next" disabled>下一张</button><button id="fullscreen">放大 / 全屏</button><button id="save-plain" disabled>保存二维码</button><label id="fps-label" hidden>帧率 <select id="fps"><option value="5">5 FPS</option><option value="10" selected>10 FPS</option><option value="15">15 FPS</option><option value="20">20 FPS</option></select></label></div>
 <div id="volume-controls" class="help" hidden><strong id="volume-label"></strong><div class="row"><button id="volume-prev">上一块</button><label>块号 <input id="volume-index" type="number" min="1" value="1" style="width:80px"></label><button id="volume-go">跳转</button><button id="volume-next">下一块</button><button id="save-volume">保存当前卷</button></div><p>新接收页自动写盘、去重、恢复进度，最后保存一个完整文件，无需逐块保存和手动合并。手机显示当前块已写入后切换下一块，或使用定时循环补齐缺块。</p><div class="row"><label><input id="auto-cycle" type="checkbox"> 定时循环所有数据块</label><label>每块 <input id="cycle-seconds" type="number" min="30" max="3600" value="600" style="width:80px"> 秒</label></div><p class="small muted">建议手动切块。8 MiB 不可压缩数据在 5 FPS 下理想情况也约需 4 分钟；定时循环默认 600 秒，仍不代表手机已接收。按手机进度调整停留时间；缺块可按块号补扫。使用旧接收器时仍需保存 .sbpart，再使用还原工具。</p><p><a href="https://github.com/1CWwW/scan-bridge/releases/latest/download/merge-parts.html" target="_blank" rel="noopener">下载浏览器分卷还原工具</a> · <a href="https://github.com/1CWwW/scan-bridge/releases/latest/download/merge-parts.py" target="_blank" rel="noopener">下载 Python 合并工具</a></p><p class="small muted">新接收页使用浏览器磁盘存储，容量由配额及设备空间决定。手机上的多 GB 接收与最终导出仍需实机验证。</p></div>
-<div id="plain-help" class="help"><strong>扫码后直接复制文本</strong><p>二维码内容就是原文，不生成 ZIP，也不添加链接、序号或包装文本。请使用支持普通文本读取和复制的扫码工具。</p><p>长文本会分成多张，需要按顺序复制、拼接，不额外插入空格或换行。若系统相机未显示文本内容，可换用支持文本的扫码工具。</p><p id="plain-snippet" class="small muted"></p></div>
+<div id="plain-help" class="help"><strong>扫码后直接复制文本</strong><p>普通文本二维码包含原文，可用手机或扫码桥接收。长文本会分成多张。勾选“长文本由扫码桥自动拼接”后，用扫码桥的文本接收模式逐张扫，扫齐即可复制完整原文。</p><p id="plain-snippet" class="small muted"></p></div>
 <div id="file-help" class="help" hidden><div class="row"><label>手机系统 <select id="phone"><option value="auto">通用 / 不确定</option><option value="ios">iPhone / iPad</option><option value="android">Android（小米、OPPO、vivo、三星等）</option><option value="other">HarmonyOS / 其他系统</option></select></label></div><p id="receiver-guide"></p><p><a id="android-receiver" href="https://github.com/sz3/cfc/releases" target="_blank" rel="noopener" hidden>Android 接收应用（上游 CFC）</a></p><div class="receiver"><canvas id="receiverqr"></canvas><div>用手机扫描左侧二维码，<br>在手机浏览器打开 <a id="receiver-link" href="https://1CWwW.github.io/scan-bridge/receiver/" target="_blank" rel="noopener">配套接收页</a>，允许使用后置相机。<div class="small muted">小二维码打开接收工具；文件由上方彩色动画传递。</div></div></div>
 <details><summary>自托管接收地址</summary><label>HTTPS 接收网址 <input id="receiver-url" type="url" value="https://1CWwW.github.io/scan-bridge/receiver/" style="width:100%"></label><button id="receiver-update">更新接收二维码</button></details><ol><li>电脑点击“开始传输”，手机摄像头对准完整彩色码。</li><li>新接收页已固定为 <strong>B</strong> 模式。保持整个码在画面内，等待文件完成。</li><li id="receiver-save">接收完成后保存文件；收到 ZIP 时，用文件管理工具解压。</li></ol>
 <p class="small muted">接收页首次加载需要手机联网；电脑发送端无需联网。开始后画面会快速闪动。优先全屏并调整距离、对焦；5 FPS 识别稳定后可试 10 FPS。提高帧率不保证更快。</p></div>
@@ -40,11 +40,11 @@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const MAX_PLAIN_TEXT=20*1024*1024, MEMORY_ZIP_LIMIT=64*1024*1024, MAX_FILES=5000;
+const MEMORY_ZIP_LIMIT=64*1024*1024, MAX_FILES=5000;
 let activePayload=null,volumeIndex=0;
 const ignored = new Set(['.git','.svn','.hg','target','build','out','node_modules','.gradle','.idea']);
 let selected = new Map(), packed = null, engineReady = false, generation = 0, busy = false;
-let plainParts=[],plainIndex=0,plainQr=null;
+let plainParts=[],plainIndex=0,plainQr=null,plainHash=null;
 let engineLoaded=false;
 const isPlain=()=> $('mode').value==='plain';
 const fileSize=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':n<1073741824?(n/1048576).toFixed(2)+' MiB':(n/1073741824).toFixed(2)+' GiB';
@@ -53,7 +53,7 @@ function invalidate() {
   stopCycle();
   generation++;
   packed=null;activePayload=null;volumeIndex=0;$('volume-controls').hidden=true; $('start').disabled=true; $('download').disabled=true; $('stop').disabled=true;
-  plainParts=[];plainIndex=0;plainQr=null;
+  plainParts=[];plainIndex=0;plainQr=null;plainHash=null;
   $('plainqr').hidden=true;$('plain-empty').hidden=false;
   $('previous').disabled=$('next').disabled=$('save-plain').disabled=true;$('plain-page').textContent='待生成';$('plain-snippet').textContent='';
   if(engineReady) resetEngine();
@@ -279,14 +279,14 @@ function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.
 $('save-volume').onclick=()=>{if(activePayload)downloadBlob(activePayload,activePayload.name);};
 $('cancel-prepare').onclick=()=>{invalidate();message('已取消准备。');};
 function splitPlain(text,limit) {
-  const parts=[];let start=0,size=0;
+  const parts=[],encoder=new TextEncoder();let start=0,size=0;
   for(let i=0;i<text.length;) {
     let length=1;
     const code=text.charCodeAt(i);
     if(code>=0xd800&&code<=0xdbff){if(i+1>=text.length||text.charCodeAt(i+1)<0xdc00||text.charCodeAt(i+1)>0xdfff)throw new Error('文本中包含无效的 Unicode 字符。');length=2;}
     else if(code>=0xdc00&&code<=0xdfff)throw new Error('文本中包含无效的 Unicode 字符。');
     else if(text[i]==='\r'&&text[i+1]==='\n')length=2;
-    const bytes=new TextEncoder().encode(text.slice(i,i+length)).length;
+    const bytes=encoder.encode(text.slice(i,i+length)).length;
     if(size+bytes>limit){parts.push(text.slice(start,i));start=i;size=0;}
     size+=bytes;i+=length;
   }
@@ -305,21 +305,31 @@ function paintPlain() {
 }
 function renderPlain() {
   const content=plainParts[plainIndex];
-  const segments=[qrcodegen.QrSegment.makeEci(26),qrcodegen.QrSegment.makeBytes(Array.from(new TextEncoder().encode(content)))];
+  const payload=plainHash?TextQr.write(content,plainHash,plainIndex+1,plainParts.length):content;
+  const segments=[qrcodegen.QrSegment.makeEci(26),qrcodegen.QrSegment.makeBytes(Array.from(new TextEncoder().encode(payload)))];
   plainQr=qrcodegen.QrCode.encodeSegments(segments,qrcodegen.QrCode.Ecc.MEDIUM);
   $('plainqr').hidden=false;$('plain-empty').hidden=true;paintPlain();
   $('previous').disabled=plainIndex===0;$('next').disabled=plainIndex===plainParts.length-1;$('save-plain').disabled=false;
   $('plain-page').textContent='第 '+(plainIndex+1)+' / '+plainParts.length+' 张';
-  $('stats').textContent=new TextEncoder().encode($('text').value).length+' 字节（UTF-8）\n共 '+plainParts.length+' 张 · 本张 '+new TextEncoder().encode(content).length+' 字节\n直接包含原文，无需下载文件或解压。';
+  $('stats').textContent=new TextEncoder().encode($('text').value).length+' 字节（UTF-8）\n共 '+plainParts.length+' 张 · 本张 '+new TextEncoder().encode(payload).length+' 字节\n'+(plainHash?'包含拼接编号和校验信息。':'直接包含原文，无需下载文件或解压。');
   $('plain-snippet').textContent='本张开头：'+content.slice(0,90).replaceAll('\r','␍').replaceAll('\n','␊').replaceAll('\t','⇥');
-  message(plainParts.length===1?'已生成。手机扫码后可以读取并复制文本。':'文本较长，共 '+plainParts.length+' 张。请按顺序扫码并拼接；大量文本可切换“文件传输”自动恢复。');
+  if(plainHash)message('第 '+(plainIndex+1)+' / '+plainParts.length+' 张。等接收页识别这一张，再点“下一张”。');
+  else message(plainParts.length===1?'已生成。直接扫码读取并复制文本。':'文本较长，共 '+plainParts.length+' 张。请按顺序手动拼接，或勾选自动拼接后用扫码桥接收。');
 }
 function generatePlain() {
   invalidate();
   const text=$('text').value;
   if(!text){message('请先粘贴文本。',true);$('text').focus();return;}
-  if(new TextEncoder().encode(text).length>MAX_PLAIN_TEXT){message('直接文本二维码过多，请切换文件模式发送长文本。',true);return;}
-  try{plainParts=splitPlain(text,Number($('plain-limit').value));plainIndex=0;renderPlain();}
+  const bytes=new TextEncoder().encode(text);
+  if(bytes.length>TextQr.maxBytes){message('直接文本二维码过多，请切换文件模式发送长文本。',true);return;}
+  try{
+    const limit=Number($('plain-limit').value);
+    if($('plain-numbered').checked&&(bytes.length>limit||TextQr.read(text))){
+      plainHash=sha256(bytes);
+      plainParts=splitPlain(text,limit-TextQr.headerBytes);
+    }else plainParts=splitPlain(text,limit);
+    plainIndex=0;renderPlain();
+  }
   catch(error){invalidate();message('生成失败：'+error.message,true);}
 }
 function applyMode() {
@@ -335,7 +345,7 @@ function applyMode() {
 }
 $('mode').onchange=applyMode;
 $('prepare').onclick=()=>isPlain()?generatePlain():buildPackage();
-$('plain-limit').onchange=()=>{const had=plainParts.length>0;invalidate();if(had)generatePlain();};
+$('plain-limit').onchange=$('plain-numbered').onchange=()=>{if(plainParts.length)generatePlain();};
 $('previous').onclick=()=>{if(plainIndex>0){plainIndex--;renderPlain();}};
 $('next').onclick=()=>{if(plainIndex+1<plainParts.length){plainIndex++;renderPlain();}};
 $('clear-text').onclick=()=>{$('text').value='';invalidate();$('text').focus();};

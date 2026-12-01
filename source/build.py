@@ -49,10 +49,11 @@ Corresponding CIMBAR encoder source: https://github.com/sz3/libcimbar/tree/v0.6.
 Complete notices follow.
 ''' + notices.replace('-->', '-- >') + '\n-->\n'
 engine = engine.replace('<head>', '<head>\n' + notice, 1)
-template = (ROOT / 'app.html').read_text(encoding='utf-8')
+template = (ROOT / 'app.html').read_text(encoding='utf-8').replace('__VERSION__', version)
 libraries = '\n'.join('<script>\n' + (vendor / file).read_text(encoding='utf-8').replace('</script', '<\\/script') + '\n</script>' for file in ['fflate.js', 'sha256.js', 'qrcodegen.js'])
 large = '<script>\n' + (ROOT / 'large-files.js').read_text(encoding='utf-8') + '\n</script>'
 libraries += '\n' + large
+libraries += '\n<script>\n' + (ROOT / 'text-qr.js').read_text(encoding='utf-8') + '\n</script>\n'
 html = template.replace('<!--BUNDLED_LIBRARIES-->', libraries).replace('__ENGINE_BASE64__', base64.b64encode(engine.encode()).decode())
 html = html.replace('<head>', '<head>\n' + notice, 1)
 output = ROOT.parent / 'dist'
@@ -70,17 +71,22 @@ receiver = output / 'receiver'
 receiver.mkdir(exist_ok=True)
 for source, target in [('receiver.html', 'index.html'), ('receiver.js', 'receiver.js'),
                        ('receiver-store.js', 'receiver-store.js'), ('receiver-decoder.js', 'decoder-worker.js'),
+                       ('text-qr.js', 'text-qr.js'), ('receiver-text-decoder.js', 'text-decoder-worker.js'),
                        ('large-files.js', 'protocol.js')]:
     content = (ROOT / source).read_text(encoding='utf-8').replace('__VERSION__', version)
     if target.endswith('.html'):
         content = content.replace('<head>', '<head>\n' + notice, 1)
     (receiver / target).write_text(content, encoding='utf-8', newline='\n')
-for source, target in [('sha256.js','sha256.js'),('receiver/cimbar_js.js','cimbar_js.js'),
+for source, target in [('sha256.js','sha256.js'),('jsQR.js','jsQR.js'),('receiver/cimbar_js.js','cimbar_js.js'),
                        ('receiver/cimbar_js.2026-08-21T2336.wasm','cimbar_js.2026-08-21T2336.wasm')]:
     shutil.copyfile(vendor / source, receiver / target)
-(receiver / 'LICENSES.txt').write_text(notice, encoding='utf-8', newline='\n')
+(receiver / 'LICENSES.txt').write_text(
+    notice + '\njsQR 1.4.0 — https://github.com/cozmo/jsQR\n\n'
+    + (vendor / 'jsQR-LICENSE.txt').read_text(encoding='utf-8').rstrip('\n') + '\n',
+    encoding='utf-8', newline='\n')
 shell = hashlib.sha256()
 for filename in sorted(['index.html', 'receiver.js', 'receiver-store.js', 'decoder-worker.js',
+                        'text-qr.js', 'text-decoder-worker.js', 'jsQR.js',
                         'protocol.js', 'sha256.js', 'cimbar_js.js', 'cimbar_js.2026-08-21T2336.wasm']):
     shell.update(filename.encode() + b'\0' + (receiver / filename).read_bytes())
 build = shell.hexdigest()[:16]

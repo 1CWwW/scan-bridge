@@ -23,6 +23,20 @@
     "license": "MIT",
     "sha256": "2511bc17f40a3c41d4a0578995db956b38997334d3d20113a5d4dc5c49c69480"
   },
+  "jsQR.js": {
+    "version": "1.4.0",
+    "source": "https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz",
+    "archiveMember": "package/dist/jsQR.js",
+    "license": "Apache-2.0",
+    "sha256": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859"
+  },
+  "jsQR-LICENSE.txt": {
+    "version": "1.4.0",
+    "source": "https://registry.npmjs.org/jsqr/-/jsqr-1.4.0.tgz",
+    "archiveMember": "package/LICENSE",
+    "license": "Apache-2.0",
+    "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+  },
   "receiver/cimbar_js.2026-08-21T2336.wasm": {
     "version": "0.6.8",
     "source": "https://github.com/sz3/libcimbar/releases/download/v0.6.8/cimbar.wasm.tar.gz",
